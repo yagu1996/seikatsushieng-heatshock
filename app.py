@@ -1,5 +1,7 @@
-import streamlit as st
+import json
+import os
 from datetime import datetime
+import streamlit as st
 
 # ==========================================
 # ページ設定・強制ライトモードCSS
@@ -66,20 +68,95 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
     margin-bottom: 14px;
     line-height: 2.0;
 }
+.save-badge {
+    background-color: #ECFDF5;
+    border: 1px solid #10B981;
+    color: #065F46 !important;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    margin-bottom: 12px;
+}
 </style>
 """, unsafe_allow_html=True)
 
 # ==========================================
-# リセット用コールバック（エラー防止）
+# 自動保存・復元（JSONファイル保存）
 # ==========================================
-WIDGET_KEYS = [
-    "class_name", "student_id", "nickname", "group_name",
-    "pair_memo", "case_risks", "case_env", "case_voice",
-    "q1", "q2", "q3", "reflection_learned", "reflection_question"
+DRAFT_FILE = "heatshock_drafts.json"
+
+DATA_KEYS = [
+    "group_name", "nickname", "pair_memo",
+    "case_risks", "case_env", "case_voice",
+    "q1", "q2", "q3",
+    "reflection_learned", "reflection_question"
 ]
 
+ALL_WIDGET_KEYS = ["class_name", "student_id"] + DATA_KEYS
+
+def load_all_drafts():
+    if os.path.exists(DRAFT_FILE):
+        try:
+            with open(DRAFT_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+def save_all_drafts(drafts):
+    try:
+        with open(DRAFT_FILE, "w", encoding="utf-8") as f:
+            json.dump(drafts, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+def get_user_key():
+    cls = st.session_state.get("class_name", "")
+    sid = st.session_state.get("student_id", "").strip()
+    if cls and cls != "選択（せんたく）してください" and sid:
+        return f"{cls}_{sid}"
+    return None
+
+def auto_save():
+    """入力変更時に自動保存するコールバック"""
+    user_key = get_user_key()
+    if not user_key:
+        return
+    drafts = load_all_drafts()
+    record = {k: st.session_state.get(k, "") for k in DATA_KEYS}
+    record["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    drafts[user_key] = record
+    save_all_drafts(drafts)
+    st.session_state["last_saved"] = record["updated_at"]
+
+def try_restore_draft():
+    """クラスと学籍番号が入力されたとき、保存済みデータがあれば自動復元"""
+    user_key = get_user_key()
+    if not user_key:
+        return
+    if st.session_state.get("loaded_user_key") == user_key:
+        return
+    drafts = load_all_drafts()
+    if user_key in drafts:
+        saved = drafts[user_key]
+        for k in DATA_KEYS:
+            if k in saved and saved[k] != "":
+                st.session_state[k] = saved[k]
+        st.session_state["last_saved"] = saved.get("updated_at", "")
+        st.session_state["restored_notice"] = True
+    else:
+        st.session_state["restored_notice"] = False
+    st.session_state["loaded_user_key"] = user_key
+
 def reset_all():
-    for k in WIDGET_KEYS:
+    """入力内容と保存済み下書きをリセット"""
+    user_key = get_user_key()
+    if user_key:
+        drafts = load_all_drafts()
+        if user_key in drafts:
+            del drafts[user_key]
+            save_all_drafts(drafts)
+    for k in ALL_WIDGET_KEYS + ["last_saved", "loaded_user_key", "restored_notice"]:
         if k in st.session_state:
             del st.session_state[k]
 
@@ -88,36 +165,54 @@ def reset_all():
 # ==========================================
 st.markdown("""
 <h1><ruby>生活支援技術<rt>せいかつしえんぎじゅつ</rt></ruby>：<ruby>清潔保持<rt>せいけつほじ</rt></ruby>とヒートショック<ruby>予防<rt>よぼう</rt></ruby></h1>
-<p><ruby>配布用<rt>はいふよう</rt></ruby>ワークシート<ruby>兼<rt>けん</rt></ruby><ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt></ruby>りシート（スマホ<ruby>入力用<rt>にゅうりょくよう</rt></ruby>）</p>
+<p><ruby>配布用<rt>はいふよう</rt></ruby>ワークシート<ruby>兼<rt>けん</rt></ruby><ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt></ruby>りシート（<ruby>自動保存<rt>じどうほぞん</rt></ruby><ruby>対応<rt>たいおう</rt></ruby>）</p>
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 学生情報（必須）
+# 学生情報（必須・自動保存のキー）
 # ==========================================
 st.markdown("<h2><ruby>基本情報<rt>きほんじょうほう</rt></ruby>（<ruby>必須<rt>ひっす</rt></ruby>）</h2>", unsafe_allow_html=True)
+st.markdown("""
+<div class="info-box">
+「クラス」と「<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>」を<ruby>入力<rt>にゅうりょく</rt></ruby>すると、<ruby>入力内容<rt>にゅうりょくないよう</rt></ruby>が<ruby>自動保存<rt>じどうほぞん</rt></ruby>されます。<ruby>途中<rt>とちゅう</rt></ruby>でブラウザを<ruby>閉<rt>と</rt></ruby>じても、<ruby>同<rt>おな</rt></ruby>じクラスと<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>を<ruby>入力<rt>にゅうりょく</rt></ruby>すれば<ruby>続<rt>つづ</rt></ruby>きから<ruby>再開<rt>さいかい</rt></ruby>できます。
+</div>
+""", unsafe_allow_html=True)
 
 col1, col2 = st.columns(2)
 with col1:
     class_name = st.selectbox(
         "クラス（必須（ひっす））",
         ["選択（せんたく）してください", "26A", "26B", "27A", "27B"],
-        key="class_name"
+        key="class_name",
+        on_change=try_restore_draft
     )
     student_id = st.text_input(
         "学籍番号（がくせきばんごう）（例（れい）：926xxxx）",
         placeholder="926xxxx",
-        key="student_id"
+        key="student_id",
+        on_change=try_restore_draft
     )
 with col2:
     group_name = st.selectbox(
         "グループ",
         ["個人（こじん）ワーク", "1班（はん）", "2班（はん）", "3班（はん）", "4班（はん）", "5班（はん）", "6班（はん）"],
-        key="group_name"
+        key="group_name",
+        on_change=auto_save
     )
     nickname = st.text_input(
         "氏名（しめい）またはニックネーム",
         placeholder="例（れい）：タロウ",
-        key="nickname"
+        key="nickname",
+        on_change=auto_save
+    )
+
+# 自動保存・復元ステータス表示
+if st.session_state.get("restored_notice"):
+    st.success("前回（ぜんかい）の保存（ほぞん）データを復元（ふくげん）しました！")
+if st.session_state.get("last_saved"):
+    st.markdown(
+        f'<div class="save-badge">💾 <ruby>自動保存済<rt>じどうほぞんず</rt></ruby>み（<ruby>最終保存<rt>さいしゅうほぞん</rt></ruby>：{st.session_state["last_saved"]}）</div>',
+        unsafe_allow_html=True
     )
 
 # ==========================================
@@ -134,7 +229,8 @@ pair_memo = st.text_area(
     "ペアワークのメモ（任意（にんい））",
     height=90,
     placeholder="例（れい）：脱衣所（だついじょ）が寒（さむ）いから、お湯（ゆ）が熱（あつ）すぎるから など",
-    key="pair_memo"
+    key="pair_memo",
+    on_change=auto_save
 )
 
 # ==========================================
@@ -154,21 +250,24 @@ case_risks = st.text_area(
     "① Aさんのヒートショックのリスク要因（よういん）を挙（あ）げよう",
     height=100,
     placeholder="例（れい）：脱衣所（だついじょ）が寒（さむ）い、43℃の高温浴（こうおんよく）、食後（しょくご）すぐの入浴（にゅうよく） など",
-    key="case_risks"
+    key="case_risks",
+    on_change=auto_save
 )
 
 case_env = st.text_area(
     "② 環境整備（かんきょうせいび）や入浴手順（にゅうよくてじゅん）の工夫（くふう）を考（かんが）えよう",
     height=100,
     placeholder="例（れい）：シャワーの蒸気（じょうき）で浴室（よくしつ）を温（あたた）める、入浴時間（にゅうよくじかん）を食後（しょくご）1時間後（じかんご）にする など",
-    key="case_env"
+    key="case_env",
+    on_change=auto_save
 )
 
 case_voice = st.text_area(
     "③ Aさんの気持（きも）ちを尊重（そんちょう）した「声（こえ）かけ」を考（かんが）えよう",
     height=100,
     placeholder="例（れい）：「最初（さいしょ）は40℃で体（からだ）を慣（な）らしてから、少（すこ）しずつ温（あたた）めましょうか」など",
-    key="case_voice"
+    key="case_voice",
+    on_change=auto_save
 )
 
 # ==========================================
@@ -184,7 +283,8 @@ q1 = st.radio(
         "2. 血管（けっかん）が拡張（かくちょう）し、血圧（けつあつ）が急降下（きゅうこうか）する",
         "3. 血管（けっかん）も血圧（けつあつ）も変化（へんか）しない"
     ],
-    key="q1"
+    key="q1",
+    on_change=auto_save
 )
 
 q2 = st.radio(
@@ -195,7 +295,8 @@ q2 = st.radio(
         "2. 38〜40℃で10分以内（ふんいない）",
         "3. 35℃以下（いか）で30分以上（ぷんいじょう）"
     ],
-    key="q2"
+    key="q2",
+    on_change=auto_save
 )
 
 q3 = st.radio(
@@ -206,10 +307,12 @@ q3 = st.radio(
         "2. 水分補給（すいぶんほきゅう）をしたあと",
         "3. 食後（しょくご）すぐ・飲酒後（いんしゅご）"
     ],
-    key="q3"
+    key="q3",
+    on_change=auto_save
 )
 
 if st.button("ミニテストを採点（さいてん）する"):
+    auto_save()
     score = 0
     if q1.startswith("1."):
         score += 1
@@ -239,13 +342,15 @@ st.markdown("<h2>Part 4：<ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt
 reflection_learned = st.text_area(
     "今日（きょう）の授業（じゅぎょう）で学（まな）んだこと・実習（じっしゅう）や現場（げんば）で活（い）かしたいこと（必須（ひっす））",
     height=110,
-    key="reflection_learned"
+    key="reflection_learned",
+    on_change=auto_save
 )
 
 reflection_question = st.text_area(
     "疑問点（ぎもんてん）・質問（しつもん）（任意（にんい））",
     height=80,
-    key="reflection_question"
+    key="reflection_question",
+    on_change=auto_save
 )
 
 # ==========================================
@@ -309,4 +414,4 @@ else:
     )
 
 st.markdown("---")
-st.button("入力（にゅうりょく）をすべてリセットする", on_click=reset_all)
+st.button("入力（にゅうりょく）と保存（ほぞん）データをリセットする", on_click=reset_all)
