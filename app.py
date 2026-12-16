@@ -6,6 +6,11 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 # ==========================================
+# 設定（必要に応じて特定の授業URLに変更可能）
+# ==========================================
+CLASSROOM_URL = "https://classroom.google.com/"
+
+# ==========================================
 # ページ設定・強制ライトモードCSS
 # ==========================================
 st.set_page_config(
@@ -53,6 +58,36 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
 }
 .stButton > button *, .stDownloadButton > button * {
     color: #FFFFFF !important;
+}
+/* Google Classroom起動ボタン */
+.classroom-btn-wrap {
+    margin: 12px 0 16px 0;
+}
+a.classroom-btn {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+    background-color: #1A73E8 !important;
+    color: #FFFFFF !important;
+    text-decoration: none !important;
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-size: 16px;
+    font-weight: bold;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    line-height: 1.9;
+}
+a.classroom-btn:hover {
+    background-color: #1557B0 !important;
+    color: #FFFFFF !important;
+}
+a.classroom-btn ruby, a.classroom-btn rt {
+    color: #FFFFFF !important;
+}
+a.classroom-btn rt {
+    font-size: 0.62em;
+    color: #E8F0FE !important;
 }
 .case-box {
     background-color: #FEF9E7;
@@ -358,9 +393,9 @@ if user_key:
     save_draft(user_key, current_data)
 
 # ==========================================
-# 提出用テキスト作成・専用コピーボタン・ダウンロード
+# 提出用テキスト作成・専用コピーボタン・ダウンロード・Classroom起動
 # ==========================================
-st.markdown("<h2><ruby>提出<rt>ていしゅつ</rt></ruby>（Google Classroomなど）</h2>", unsafe_allow_html=True)
+st.markdown("<h2><ruby>提出<rt>ていしゅつ</rt></ruby>（Google Classroom）</h2>", unsafe_allow_html=True)
 
 missing = []
 if class_name == CLASS_OPTIONS[0]:
@@ -410,7 +445,7 @@ else:
 """
 
     st.markdown(
-        "<p><ruby>下<rt>した</rt></ruby>の<ruby>緑色<rt>みどりいろ</rt></ruby>のボタンを押（お）してテキストをコピーするか、TXTファイルを<ruby>保存<rt>ほぞん</rt></ruby>して<ruby>提出<rt>ていしゅつ</rt></ruby>してください。</p>",
+        "<p>① <ruby>下<rt>した</rt></ruby>の<ruby>緑色<rt>みどりいろ</rt></ruby>のボタンを<ruby>押<rt>お</rt></ruby>してテキストをコピーするか、TXTファイルを<ruby>保存<rt>ほぞん</rt></ruby>してください。</p>",
         unsafe_allow_html=True
     )
 
@@ -480,7 +515,7 @@ else:
           btn.classList.add("copied");
           btn.innerHTML = "✅ コピーしました！（<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>けできます）";
           msg.style.color = "#15803D";
-          msg.innerHTML = "Google Classroomなどにそのまま<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>けて<ruby>提出<rt>ていしゅつ</rt></ruby>してください。";
+          msg.innerHTML = "<ruby>下<rt>した</rt></ruby>のボタンからGoogle Classroomを<ruby>開<rt>ひら</rt></ruby>いて<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>けて<ruby>提出<rt>ていしゅつ</rt></ruby>してください。";
           setTimeout(() => {{
             btn.classList.remove("copied");
             btn.innerHTML = '<ruby>提出用<rt>ていしゅつよう</rt></ruby>テキストをコピーする（<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>け<ruby>提出用<rt>ていしゅつよう</rt></ruby>）';
@@ -532,6 +567,22 @@ else:
 
     with st.expander("提出用（ていしゅつよう）テキストを確認（かくにん）・手動（しゅどう）コピーする"):
         st.code(submission_text, language=None)
+
+# Google Classroom起動ボタン（常に提出セクションに表示）
+st.markdown(
+    "<p>② <ruby>下<rt>した</rt></ruby>のボタンからGoogle Classroomを<ruby>起動<rt>きどう</rt></ruby>して<ruby>提出<rt>ていしゅつ</rt></ruby>してください。</p>",
+    unsafe_allow_html=True
+)
+st.markdown(
+    f"""
+    <div class="classroom-btn-wrap">
+      <a class="classroom-btn" href="{CLASSROOM_URL}" target="_blank" rel="noopener noreferrer">
+        Google Classroomを<ruby>起動<rt>きどう</rt></ruby>する（<ruby>提出画面<rt>ていしゅつがめん</rt></ruby>へ）
+      </a>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
 st.markdown("---")
 st.button("入力（にゅうりょく）をすべてリセットする", on_click=reset_all)
