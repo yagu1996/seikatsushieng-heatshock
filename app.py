@@ -1,7 +1,9 @@
 import json
 import os
+import re
 from datetime import datetime
 import streamlit as st
+import streamlit.components.v1 as components
 
 # ==========================================
 # ページ設定・強制ライトモードCSS
@@ -47,7 +49,7 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
     border-radius: 8px !important;
     font-weight: bold !important;
     border: none !important;
-    padding: 0.5rem 1rem !important;
+    padding: 0.55rem 1.1rem !important;
 }
 .stButton > button *, .stDownloadButton > button * {
     color: #FFFFFF !important;
@@ -58,7 +60,7 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
     padding: 14px;
     border-radius: 6px;
     margin-bottom: 16px;
-    line-height: 2.1;
+    line-height: 2.2;
 }
 .info-box {
     background-color: #EBF5FB;
@@ -66,7 +68,7 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
     padding: 12px;
     border-radius: 6px;
     margin-bottom: 14px;
-    line-height: 2.0;
+    line-height: 2.1;
 }
 .save-badge {
     background-color: #ECFDF5;
@@ -76,105 +78,114 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
     border-radius: 6px;
     font-size: 0.9rem;
     margin-bottom: 12px;
+    line-height: 1.9;
 }
 </style>
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 自動保存・復元（JSONファイル保存）
+# 自動保存・復元用ヘルパー関数
 # ==========================================
-DRAFT_FILE = "heatshock_drafts.json"
+DRAFTS_DIR = "saved_drafts"
+os.makedirs(DRAFTS_DIR, exist_ok=True)
 
-DATA_KEYS = [
+CLASS_OPTIONS = ["選択（せんたく）してください", "26A", "26B", "27A", "27B"]
+GROUP_OPTIONS = [
+    "個人（こじん）ワーク",
+    "1班（はん）", "2班（はん）", "3班（はん）",
+    "4班（はん）", "5班（はん）", "6班（はん）"
+]
+Q1_OPTIONS = [
+    "選択（せんたく）してください",
+    "1. 血管（けっかん）が収縮（しゅうしゅく）し、血圧（けつあつ）が急上昇（きゅうじょうしょう）する",
+    "2. 血管（けっかん）が拡張（かくちょう）し、血圧（けつあつ）が急降下（きゅうこうか）する",
+    "3. 血管（けっかん）も血圧（けつあつ）も変化（へんか）しない"
+]
+Q2_OPTIONS = [
+    "選択（せんたく）してください",
+    "1. 42〜44℃で20分以上（ぷんいじょう）",
+    "2. 38〜40℃で10分以内（ぷんいない）",
+    "3. 35℃以下（いか）で30分以上（ぷんいじょう）"
+]
+Q3_OPTIONS = [
+    "選択（せんたく）してください",
+    "1. 夕食（ゆうしょく）の1時間前（じかんまえ）",
+    "2. 水分補給（すいぶんほきゅう）をしたあと",
+    "3. 食後（しょくご）すぐ・飲酒後（いんしゅご）"
+]
+
+SAVED_FIELD_KEYS = [
     "group_name", "nickname", "pair_memo",
     "case_risks", "case_env", "case_voice",
     "q1", "q2", "q3",
     "reflection_learned", "reflection_question"
 ]
+ALL_WIDGET_KEYS = ["class_name", "student_id"] + SAVED_FIELD_KEYS
 
-ALL_WIDGET_KEYS = ["class_name", "student_id"] + DATA_KEYS
 
-def load_all_drafts():
-    if os.path.exists(DRAFT_FILE):
+def make_user_key(cls_name: str, stu_id: str) -> str:
+    clean_id = re.sub(r"[^0-9A-Za-z_-]", "", stu_id.strip())
+    if cls_name == CLASS_OPTIONS[0] or not clean_id:
+        return ""
+    return f"{cls_name}_{clean_id}"
+
+
+def draft_path(user_key: str) -> str:
+    return os.path.join(DRAFTS_DIR, f"{user_key}.json")
+
+
+def load_draft(user_key: str) -> dict:
+    path = draft_path(user_key)
+    if os.path.exists(path):
         try:
-            with open(DRAFT_FILE, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return {}
     return {}
 
-def save_all_drafts(drafts):
+
+def save_draft(user_key: str, data: dict) -> None:
+    path = draft_path(user_key)
     try:
-        with open(DRAFT_FILE, "w", encoding="utf-8") as f:
-            json.dump(drafts, f, ensure_ascii=False, indent=2)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
 
-def get_user_key():
-    cls = st.session_state.get("class_name", "")
-    sid = st.session_state.get("student_id", "").strip()
-    if cls and cls != "選択（せんたく）してください" and sid:
-        return f"{cls}_{sid}"
-    return None
-
-def auto_save():
-    """入力変更時に自動保存するコールバック"""
-    user_key = get_user_key()
-    if not user_key:
-        return
-    drafts = load_all_drafts()
-    record = {k: st.session_state.get(k, "") for k in DATA_KEYS}
-    record["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    drafts[user_key] = record
-    save_all_drafts(drafts)
-    st.session_state["last_saved"] = record["updated_at"]
-
-def try_restore_draft():
-    """クラスと学籍番号が入力されたとき、保存済みデータがあれば自動復元"""
-    user_key = get_user_key()
-    if not user_key:
-        return
-    if st.session_state.get("loaded_user_key") == user_key:
-        return
-    drafts = load_all_drafts()
-    if user_key in drafts:
-        saved = drafts[user_key]
-        for k in DATA_KEYS:
-            if k in saved and saved[k] != "":
-                st.session_state[k] = saved[k]
-        st.session_state["last_saved"] = saved.get("updated_at", "")
-        st.session_state["restored_notice"] = True
-    else:
-        st.session_state["restored_notice"] = False
-    st.session_state["loaded_user_key"] = user_key
 
 def reset_all():
-    """入力内容と保存済み下書きをリセット"""
-    user_key = get_user_key()
-    if user_key:
-        drafts = load_all_drafts()
-        if user_key in drafts:
-            del drafts[user_key]
-            save_all_drafts(drafts)
-    for k in ALL_WIDGET_KEYS + ["last_saved", "loaded_user_key", "restored_notice"]:
+    cls_val = st.session_state.get("class_name", CLASS_OPTIONS[0])
+    id_val = st.session_state.get("student_id", "")
+    u_key = make_user_key(cls_val, id_val)
+    if u_key:
+        p = draft_path(u_key)
+        if os.path.exists(p):
+            try:
+                os.remove(p)
+            except Exception:
+                pass
+    for k in ALL_WIDGET_KEYS + ["loaded_user_key", "restored_notice"]:
         if k in st.session_state:
             del st.session_state[k]
+
 
 # ==========================================
 # タイトル
 # ==========================================
 st.markdown("""
 <h1><ruby>生活支援技術<rt>せいかつしえんぎじゅつ</rt></ruby>：<ruby>清潔保持<rt>せいけつほじ</rt></ruby>とヒートショック<ruby>予防<rt>よぼう</rt></ruby></h1>
-<p><ruby>配布用<rt>はいふよう</rt></ruby>ワークシート<ruby>兼<rt>けん</rt></ruby><ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt></ruby>りシート（<ruby>自動保存<rt>じどうほぞん</rt></ruby><ruby>対応<rt>たいおう</rt></ruby>）</p>
+<p><ruby>配布用<rt>はいふよう</rt></ruby>ワークシート<ruby>兼<rt>けん</rt></ruby><ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt></ruby>りシート（スマホ<ruby>入力用<rt>にゅうりょくよう</rt></ruby>）</p>
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 学生情報（必須・自動保存のキー）
+# 基本情報（クラス・学籍番号をキーに自動保存・復元）
 # ==========================================
 st.markdown("<h2><ruby>基本情報<rt>きほんじょうほう</rt></ruby>（<ruby>必須<rt>ひっす</rt></ruby>）</h2>", unsafe_allow_html=True)
 st.markdown("""
 <div class="info-box">
-「クラス」と「<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>」を<ruby>入力<rt>にゅうりょく</rt></ruby>すると、<ruby>入力内容<rt>にゅうりょくないよう</rt></ruby>が<ruby>自動保存<rt>じどうほぞん</rt></ruby>されます。<ruby>途中<rt>とちゅう</rt></ruby>でブラウザを<ruby>閉<rt>と</rt></ruby>じても、<ruby>同<rt>おな</rt></ruby>じクラスと<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>を<ruby>入力<rt>にゅうりょく</rt></ruby>すれば<ruby>続<rt>つづ</rt></ruby>きから<ruby>再開<rt>さいかい</rt></ruby>できます。
+<strong>【<ruby>自動保存<rt>じどうほぞん</rt></ruby>について】</strong><br>
+クラスと<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>を<ruby>入力<rt>にゅうりょく</rt></ruby>すると、<ruby>入力内容<rt>にゅうりょくないよう</rt></ruby>が<ruby>自動<rt>じどう</rt></ruby>で<ruby>保存<rt>ほぞん</rt></ruby>されます。<ruby>途中<rt>とちゅう</rt></ruby>でブラウザを<ruby>閉<rt>と</rt></ruby>じても、<ruby>同<rt>おな</rt></ruby>じクラスと<ruby>学籍番号<rt>がくせきばんごう</rt></ruby>を<ruby>入<rt>い</rt></ruby>れれば<ruby>復元<rt>ふくげん</rt></ruby>されます。
 </div>
 """, unsafe_allow_html=True)
 
@@ -182,37 +193,47 @@ col1, col2 = st.columns(2)
 with col1:
     class_name = st.selectbox(
         "クラス（必須（ひっす））",
-        ["選択（せんたく）してください", "26A", "26B", "27A", "27B"],
-        key="class_name",
-        on_change=try_restore_draft
+        CLASS_OPTIONS,
+        key="class_name"
     )
+with col2:
     student_id = st.text_input(
         "学籍番号（がくせきばんごう）（例（れい）：926xxxx）",
         placeholder="926xxxx",
-        key="student_id",
-        on_change=try_restore_draft
-    )
-with col2:
-    group_name = st.selectbox(
-        "グループ",
-        ["個人（こじん）ワーク", "1班（はん）", "2班（はん）", "3班（はん）", "4班（はん）", "5班（はん）", "6班（はん）"],
-        key="group_name",
-        on_change=auto_save
-    )
-    nickname = st.text_input(
-        "氏名（しめい）またはニックネーム",
-        placeholder="例（れい）：タロウ",
-        key="nickname",
-        on_change=auto_save
+        key="student_id"
     )
 
-# 自動保存・復元ステータス表示
+# クラス＋学籍番号が入力された時点で、後続ウィジェット生成前に下書きを復元
+user_key = make_user_key(class_name, student_id)
+if user_key and st.session_state.get("loaded_user_key") != user_key:
+    saved = load_draft(user_key)
+    if saved:
+        for field in SAVED_FIELD_KEYS:
+            if field in saved:
+                st.session_state[field] = saved[field]
+        st.session_state["restored_notice"] = saved.get("_saved_at", "")
+    else:
+        st.session_state["restored_notice"] = ""
+    st.session_state["loaded_user_key"] = user_key
+
 if st.session_state.get("restored_notice"):
-    st.success("前回（ぜんかい）の保存（ほぞん）データを復元（ふくげん）しました！")
-if st.session_state.get("last_saved"):
     st.markdown(
-        f'<div class="save-badge">💾 <ruby>自動保存済<rt>じどうほぞんず</rt></ruby>み（<ruby>最終保存<rt>さいしゅうほぞん</rt></ruby>：{st.session_state["last_saved"]}）</div>',
+        f'<div class="save-badge">✅ <ruby>前回<rt>ぜんかい</rt></ruby>の<ruby>入力内容<rt>にゅうりょくないよう</rt></ruby>を<ruby>復元<rt>ふくげん</rt></ruby>しました（<ruby>保存時刻<rt>ほぞんじこく</rt></ruby>：{st.session_state["restored_notice"]}）</div>',
         unsafe_allow_html=True
+    )
+
+col3, col4 = st.columns(2)
+with col3:
+    group_name = st.selectbox(
+        "グループ",
+        GROUP_OPTIONS,
+        key="group_name"
+    )
+with col4:
+    nickname = st.text_input(
+        "氏名（しめい）またはニックネーム（必須（ひっす））",
+        placeholder="例（れい）：タロウ",
+        key="nickname"
     )
 
 # ==========================================
@@ -229,8 +250,7 @@ pair_memo = st.text_area(
     "ペアワークのメモ（任意（にんい））",
     height=90,
     placeholder="例（れい）：脱衣所（だついじょ）が寒（さむ）いから、お湯（ゆ）が熱（あつ）すぎるから など",
-    key="pair_memo",
-    on_change=auto_save
+    key="pair_memo"
 )
 
 # ==========================================
@@ -250,24 +270,21 @@ case_risks = st.text_area(
     "① Aさんのヒートショックのリスク要因（よういん）を挙（あ）げよう",
     height=100,
     placeholder="例（れい）：脱衣所（だついじょ）が寒（さむ）い、43℃の高温浴（こうおんよく）、食後（しょくご）すぐの入浴（にゅうよく） など",
-    key="case_risks",
-    on_change=auto_save
+    key="case_risks"
 )
 
 case_env = st.text_area(
     "② 環境整備（かんきょうせいび）や入浴手順（にゅうよくてじゅん）の工夫（くふう）を考（かんが）えよう",
     height=100,
     placeholder="例（れい）：シャワーの蒸気（じょうき）で浴室（よくしつ）を温（あたた）める、入浴時間（にゅうよくじかん）を食後（しょくご）1時間後（じかんご）にする など",
-    key="case_env",
-    on_change=auto_save
+    key="case_env"
 )
 
 case_voice = st.text_area(
     "③ Aさんの気持（きも）ちを尊重（そんちょう）した「声（こえ）かけ」を考（かんが）えよう",
     height=100,
     placeholder="例（れい）：「最初（さいしょ）は40℃で体（からだ）を慣（な）らしてから、少（すこ）しずつ温（あたた）めましょうか」など",
-    key="case_voice",
-    on_change=auto_save
+    key="case_voice"
 )
 
 # ==========================================
@@ -277,42 +294,23 @@ st.markdown("<h2>Part 3：<ruby>確認<rt>かくにん</rt></ruby>ミニテス�
 
 q1 = st.radio(
     "問（とい）1：寒（さむ）い脱衣所（だついじょ）に入（はい）ったとき、血管（けっかん）と血圧（けつあつ）はどうなりますか？",
-    [
-        "選択（せんたく）してください",
-        "1. 血管（けっかん）が収縮（しゅうしゅく）し、血圧（けつあつ）が急上昇（きゅうじょうしょう）する",
-        "2. 血管（けっかん）が拡張（かくちょう）し、血圧（けつあつ）が急降下（きゅうこうか）する",
-        "3. 血管（けっかん）も血圧（けつあつ）も変化（へんか）しない"
-    ],
-    key="q1",
-    on_change=auto_save
+    Q1_OPTIONS,
+    key="q1"
 )
 
 q2 = st.radio(
     "問（とい）2：ヒートショックを防（ふせ）ぐための安全（あんぜん）なお湯（ゆ）の温度（おんど）と入浴時間（にゅうよくじかん）の目安（めやす）は？",
-    [
-        "選択（せんたく）してください",
-        "1. 42〜44℃で20分以上（ぷんいじょう）",
-        "2. 38〜40℃で10分以内（ふんいない）",
-        "3. 35℃以下（いか）で30分以上（ぷんいじょう）"
-    ],
-    key="q2",
-    on_change=auto_save
+    Q2_OPTIONS,
+    key="q2"
 )
 
 q3 = st.radio(
     "問（とい）3：入浴（にゅうよく）を避（さ）けるべきタイミングとして適切（てきせつ）なものはどれですか？",
-    [
-        "選択（せんたく）してください",
-        "1. 夕食（ゆうしょく）の1時間前（じかんまえ）",
-        "2. 水分補給（すいぶんほきゅう）をしたあと",
-        "3. 食後（しょくご）すぐ・飲酒後（いんしゅご）"
-    ],
-    key="q3",
-    on_change=auto_save
+    Q3_OPTIONS,
+    key="q3"
 )
 
 if st.button("ミニテストを採点（さいてん）する"):
-    auto_save()
     score = 0
     if q1.startswith("1."):
         score += 1
@@ -322,7 +320,7 @@ if st.button("ミニテストを採点（さいてん）する"):
 
     if q2.startswith("2."):
         score += 1
-        st.success("問（とい）2：正解（せいかい）！ 38〜40℃（41℃以下（いか））、10分以内（ふんいない）が目安（めやす）です。")
+        st.success("問（とい）2：正解（せいかい）！ 38〜40℃（41℃以下（いか））、10分以内（ぷんいない）が目安（めやす）です。")
     else:
         st.error("問（とい）2：不正解（ふせいかい）。正解（せいかい）は「2」です。")
 
@@ -342,24 +340,30 @@ st.markdown("<h2>Part 4：<ruby>振<rt>ふ</rt></ruby>り<ruby>返<rt>かえ</rt
 reflection_learned = st.text_area(
     "今日（きょう）の授業（じゅぎょう）で学（まな）んだこと・実習（じっしゅう）や現場（げんば）で活（い）かしたいこと（必須（ひっす））",
     height=110,
-    key="reflection_learned",
-    on_change=auto_save
+    key="reflection_learned"
 )
 
 reflection_question = st.text_area(
     "疑問点（ぎもんてん）・質問（しつもん）（任意（にんい））",
     height=80,
-    key="reflection_question",
-    on_change=auto_save
+    key="reflection_question"
 )
 
 # ==========================================
-# 提出用テキスト作成・ダウンロード
+# 自動保存の実行
+# ==========================================
+if user_key:
+    current_data = {field: st.session_state.get(field, "") for field in SAVED_FIELD_KEYS}
+    current_data["_saved_at"] = datetime.now().strftime("%H:%M:%S")
+    save_draft(user_key, current_data)
+
+# ==========================================
+# 提出用テキスト作成・専用コピーボタン・ダウンロード
 # ==========================================
 st.markdown("<h2><ruby>提出<rt>ていしゅつ</rt></ruby>（Google Classroomなど）</h2>", unsafe_allow_html=True)
 
 missing = []
-if class_name == "選択（せんたく）してください":
+if class_name == CLASS_OPTIONS[0]:
     missing.append("クラス")
 if not student_id.strip():
     missing.append("学籍番号（がくせきばんごう）")
@@ -404,8 +408,121 @@ else:
 疑問点・質問：
 {reflection_question if reflection_question.strip() else "（なし）"}
 """
-    st.markdown("<p><ruby>以下<rt>いか</rt></ruby>の<ruby>提出用<rt>ていしゅつよう</rt></ruby>テキストをコピーするか、TXTファイルで<ruby>保存<rt>ほぞん</rt></ruby>して<ruby>提出<rt>ていしゅつ</rt></ruby>してください。</p>", unsafe_allow_html=True)
-    st.code(submission_text, language=None)
+
+    st.markdown(
+        "<p><ruby>下<rt>した</rt></ruby>の<ruby>緑色<rt>みどりいろ</rt></ruby>のボタンを押（お）してテキストをコピーするか、TXTファイルを<ruby>保存<rt>ほぞん</rt></ruby>して<ruby>提出<rt>ていしゅつ</rt></ruby>してください。</p>",
+        unsafe_allow_html=True
+    )
+
+    # 方法①：ルビ付き日本語の専用コピーボタン（HTML + JavaScript）
+    escaped_text = json.dumps(submission_text)
+    copy_button_html = f"""
+    <!DOCTYPE html>
+    <html lang="ja">
+    <head>
+    <meta charset="UTF-8">
+    <style>
+      body {{
+        margin: 0;
+        padding: 4px 0;
+        background-color: #FFFFFF;
+        font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }}
+      #copyBtn {{
+        width: 100%;
+        background-color: #0F766E;
+        color: #FFFFFF;
+        border: none;
+        border-radius: 10px;
+        padding: 14px 16px;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        line-height: 1.9;
+        transition: background-color 0.2s ease;
+      }}
+      #copyBtn:hover {{
+        background-color: #115E59;
+      }}
+      #copyBtn.copied {{
+        background-color: #15803D;
+      }}
+      ruby {{
+        ruby-align: center;
+      }}
+      rt {{
+        font-size: 0.62em;
+        color: #E6FFFA;
+      }}
+      #statusMsg {{
+        margin-top: 8px;
+        font-size: 14px;
+        font-weight: bold;
+        text-align: center;
+        min-height: 24px;
+        line-height: 1.8;
+      }}
+    </style>
+    </head>
+    <body>
+      <button id="copyBtn" onclick="copySubmissionText()">
+        <ruby>提出用<rt>ていしゅつよう</rt></ruby>テキストをコピーする（<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>け<ruby>提出用<rt>ていしゅつよう</rt></ruby>）
+      </button>
+      <div id="statusMsg"></div>
+
+      <script>
+        const textToCopy = {escaped_text};
+
+        function showSuccess() {{
+          const btn = document.getElementById("copyBtn");
+          const msg = document.getElementById("statusMsg");
+          btn.classList.add("copied");
+          btn.innerHTML = "✅ コピーしました！（<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>けできます）";
+          msg.style.color = "#15803D";
+          msg.innerHTML = "Google Classroomなどにそのまま<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>けて<ruby>提出<rt>ていしゅつ</rt></ruby>してください。";
+          setTimeout(() => {{
+            btn.classList.remove("copied");
+            btn.innerHTML = '<ruby>提出用<rt>ていしゅつよう</rt></ruby>テキストをコピーする（<ruby>貼<rt>は</rt></ruby>り<ruby>付<rt>つ</rt></ruby>け<ruby>提出用<rt>ていしゅつよう</rt></ruby>）';
+          }}, 3500);
+        }}
+
+        function fallbackCopy() {{
+          const ta = document.createElement("textarea");
+          ta.value = textToCopy;
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          try {{
+            const ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            if (ok) {{
+              showSuccess();
+              return;
+            }}
+          }} catch (e) {{
+            document.body.removeChild(ta);
+          }}
+          const msg = document.getElementById("statusMsg");
+          msg.style.color = "#B91C1C";
+          msg.innerHTML = "<ruby>自動<rt>じどう</rt></ruby>コピーできませんでした。<ruby>下<rt>した</rt></ruby>の<ruby>枠<rt>わく</rt></ruby>から<ruby>手動<rt>しゅどう</rt></ruby>でコピーしてください。";
+        }}
+
+        function copySubmissionText() {{
+          if (navigator.clipboard && navigator.clipboard.writeText) {{
+            navigator.clipboard.writeText(textToCopy).then(showSuccess).catch(fallbackCopy);
+          }} else {{
+            fallbackCopy();
+          }}
+        }}
+      </script>
+    </body>
+    </html>
+    """
+    components.html(copy_button_html, height=115)
+
     st.download_button(
         label="提出用（ていしゅつよう）TXTファイルをダウンロード",
         data=submission_text.encode("utf-8"),
@@ -413,5 +530,8 @@ else:
         mime="text/plain"
     )
 
+    with st.expander("提出用（ていしゅつよう）テキストを確認（かくにん）・手動（しゅどう）コピーする"):
+        st.code(submission_text, language=None)
+
 st.markdown("---")
-st.button("入力（にゅうりょく）と保存（ほぞん）データをリセットする", on_click=reset_all)
+st.button("入力（にゅうりょく）をすべてリセットする", on_click=reset_all)
