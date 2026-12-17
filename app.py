@@ -21,12 +21,23 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-/* 強制ライトモード（スマホのダークモード対策） */
-html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+/* ==========================================
+   完全強制ライトモード（スマホのダークモード対策）
+   ========================================== */
+:root, html, body {
+    color-scheme: light !important;
     background-color: #FFFFFF !important;
     color: #111111 !important;
 }
-.stMarkdown, .stText, p, li, label, span, div {
+[data-testid="stAppViewContainer"],
+[data-testid="stHeader"],
+[data-testid="stMain"],
+.main,
+.block-container {
+    background-color: #FFFFFF !important;
+    color: #111111 !important;
+}
+.stMarkdown, .stText, p, li, label, span {
     color: #111111 !important;
 }
 h1, h2, h3 {
@@ -41,16 +52,100 @@ rt {
     font-size: 0.65em;
     color: #333333 !important;
 }
-/* 入力欄の視認性確保 */
-textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
-    background-color: #F8FAFC !important;
+
+/* テキスト入力欄・テキストエリア */
+textarea,
+input[type="text"] {
+    background-color: #FFFFFF !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    border: 1.5px solid #64748B !important;
+}
+textarea::placeholder,
+input[type="text"]::placeholder {
+    color: #64748B !important;
+    -webkit-text-fill-color: #64748B !important;
+    opacity: 1 !important;
+}
+
+/* セレクトボックス本体 */
+div[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #111111 !important;
+    border: 1.5px solid #64748B !important;
+}
+div[data-baseweb="select"] span,
+div[data-baseweb="select"] div,
+div[data-baseweb="select"] input {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+div[data-baseweb="select"] svg {
+    fill: #111111 !important;
+    color: #111111 !important;
+}
+
+/* セレクトボックスを開いたときの選択肢メニュー（ダークモードで黒背景になるのを防止） */
+div[data-baseweb="popover"],
+div[data-baseweb="popover"] > div,
+div[data-baseweb="menu"],
+ul[role="listbox"] {
+    background-color: #FFFFFF !important;
     color: #111111 !important;
     border: 1px solid #94A3B8 !important;
 }
+li[role="option"],
+li[role="option"] * {
+    background-color: #FFFFFF !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+li[role="option"]:hover,
+li[role="option"][aria-selected="true"],
+li[role="option"][aria-selected="true"] * {
+    background-color: #DBEAFE !important;
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    font-weight: bold !important;
+}
+
+/* ラジオボタン（ミニテストの選択肢）の視認性強化 */
+div[role="radiogroup"] {
+    gap: 8px;
+}
+div[role="radiogroup"] > label {
+    background-color: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 4px !important;
+}
+div[role="radiogroup"] label p,
+div[role="radiogroup"] label span,
+div[role="radiogroup"] label div {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-size: 1rem !important;
+}
+
+/* 折りたたみ（Expander）・コード表示枠 */
+[data-testid="stExpander"],
+[data-testid="stExpander"] details,
+[data-testid="stExpander"] summary {
+    background-color: #F8FAFC !important;
+    color: #111111 !important;
+    border-color: #CBD5E1 !important;
+}
+pre, code, [data-testid="stCodeBlock"] {
+    background-color: #F1F5F9 !important;
+    color: #111111 !important;
+}
+
 /* ボタンのコントラスト確保 */
 .stButton > button, .stDownloadButton > button {
     background-color: #1B365D !important;
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
     border-radius: 8px !important;
     font-weight: bold !important;
     border: none !important;
@@ -58,7 +153,9 @@ textarea, input[type="text"], .stSelectbox div[data-baseweb="select"] {
 }
 .stButton > button *, .stDownloadButton > button * {
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
 }
+
 /* Google Classroom起動ボタン */
 .classroom-btn-wrap {
     margin: 12px 0 16px 0;
@@ -70,6 +167,7 @@ a.classroom-btn {
     text-align: center;
     background-color: #1A73E8 !important;
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
     text-decoration: none !important;
     border-radius: 10px;
     padding: 14px 16px;
@@ -84,10 +182,12 @@ a.classroom-btn:hover {
 }
 a.classroom-btn ruby, a.classroom-btn rt {
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
 }
 a.classroom-btn rt {
     font-size: 0.62em;
     color: #E8F0FE !important;
+    -webkit-text-fill-color: #E8F0FE !important;
 }
 .case-box {
     background-color: #FEF9E7;
