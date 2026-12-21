@@ -156,6 +156,36 @@ pre, code, [data-testid="stCodeBlock"] {
     -webkit-text-fill-color: #FFFFFF !important;
 }
 
+
+/* アラート枠（st.warning / st.error / st.success / st.info）の視認性確保 */
+[data-testid="stAlert"],
+[data-testid="stNotification"] {
+    background-color: #F8FAFC !important;
+    border: 1.5px solid #94A3B8 !important;
+    border-radius: 8px !important;
+}
+[data-testid="stAlert"] *,
+[data-testid="stNotification"] * {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+/* 警告メッセージ用カスタムボックス（白背景＋濃い文字で確実に読める配色） */
+.warn-box {
+    background-color: #FEF3C7 !important;
+    border: 1.5px solid #D97706 !important;
+    border-left: 6px solid #B45309 !important;
+    color: #78350F !important;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-weight: bold;
+    margin: 10px 0 14px 0;
+    line-height: 2.1;
+}
+.warn-box *, .warn-box ruby, .warn-box rt {
+    color: #78350F !important;
+    -webkit-text-fill-color: #78350F !important;
+}
+
 /* Google Classroom起動ボタン */
 .classroom-btn-wrap {
     margin: 12px 0 16px 0;
@@ -508,7 +538,11 @@ if not reflection_learned.strip():
     missing.append("振（ふ）り返（かえ）り（学（まな）んだこと）")
 
 if missing:
-    st.warning("未入力（みにゅうりょく）の必須項目（ひっすこうもく）があります： " + "、".join(missing))
+    missing_html = "、".join(missing)
+    st.markdown(
+        f'<div class="warn-box">⚠️ <ruby>未入力<rt>みにゅうりょく</rt></ruby>の<ruby>必須項目<rt>ひっすこうもく</rt></ruby>があります：{missing_html}</div>',
+        unsafe_allow_html=True
+    )
 else:
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     submission_text = f"""【生活支援技術：ヒートショック予防 ワークシート】
